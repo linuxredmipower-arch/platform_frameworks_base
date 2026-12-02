@@ -379,8 +379,14 @@ class RemoteSelectionToolbar(
         menuItems = transformMenuItems(context, showInfo.menuItems)
         viewPortOnScreen.set(showInfo.viewPortOnScreen)
 
+        val wasOverflowOpen = isOverflowOpen
         if (showInfo.layoutRequired) {
             layoutMenuItems(menuItems!!, showInfo.suggestedWidth)
+        }
+        // A re-show can arrive while the overflow animation is running. Keep the
+        // overflow open if it was open before the layout was rebuilt.
+        if (wasOverflowOpen && hasOverflow()) {
+            isOverflowOpen = true
         }
 
         if (this.isHidden) {
@@ -571,6 +577,10 @@ class RemoteSelectionToolbar(
 
     private fun cancelOverflowAnimations() {
         contentContainer.clearAnimation()
+        // Reset the animation state as well as detaching it from the view. Otherwise
+        // hasStarted()/hasEnded() may keep reporting an animation that was cancelled.
+        openOverflowAnimation.reset()
+        closeOverflowAnimation.reset()
         mainPanel.animate().cancel()
         overflowPanel.animate().cancel()
         toArrow.stop()
@@ -1121,8 +1131,10 @@ class RemoteSelectionToolbar(
                 if (isOverflowAnimating()) {
                     // Update widthMeasureSpec to make sure that this view is not clipped
                     // as we offset its coordinates with respect to its parent.
-                    widthMeasureSpec =
-                        MeasureSpec.makeMeasureSpec(mainPanelSize!!.width, MeasureSpec.EXACTLY)
+                    mainPanelSize?.let { size ->
+                        widthMeasureSpec =
+                            MeasureSpec.makeMeasureSpec(size.width, MeasureSpec.EXACTLY)
+                    }
                 }
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
@@ -1140,12 +1152,6 @@ class RemoteSelectionToolbar(
                 as ImageButton
         overflowButton.setImageDrawable(overflow)
         overflowButton.setOnClickListener { _: View ->
-            if (isShowing) {
-                preparePopupContent()
-                val widgetInfo = createWidgetInfo()
-                surfaceControlViewHost!!.relayout(popupWidth, popupHeight)
-                callbackWrapper.onWidgetUpdated(widgetInfo)
-            }
             if (isOverflowOpen) {
                 overflowButton.setImageDrawable(toOverflow)
                 toOverflow.start()
