@@ -35,6 +35,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.Nullable;
 import android.app.ActivityManager;
+import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.IActivityManager;
 import android.app.WallpaperManager;
@@ -1090,32 +1091,34 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     }
 
     private void showAdvancedRebootDialog() {
-        SystemUIDialog dialog = new SystemUIDialog(mContext);
-        dialog.setTitle(com.android.systemui.res.R.string.global_action_restart_options);
-        dialog.setItems(new CharSequence[] {
-                mContext.getString(com.android.systemui.res.R.string.global_action_restart_system),
-                mContext.getString(
-                        com.android.systemui.res.R.string.global_action_restart_recovery),
-                mContext.getString(
-                        com.android.systemui.res.R.string.global_action_restart_bootloader)
-        }, (d, which) -> {
-            switch (which) {
-                case 0:
-                    mWindowManagerFuncs.reboot(PowerManager.SHUTDOWN_USER_REQUESTED);
-                    break;
-                case 1:
-                    mWindowManagerFuncs.reboot(PowerManager.REBOOT_RECOVERY);
-                    break;
-                case 2:
-                    mWindowManagerFuncs.reboot(REBOOT_BOOTLOADER);
-                    break;
-                default:
-                    break;
-            }
-        });
-        dialog.setButton(DialogInterface.BUTTON_NEGATIVE,
-                mContext.getString(android.R.string.cancel),
-                (DialogInterface.OnClickListener) null);
+        AlertDialog dialog = new AlertDialog.Builder(mContext, SystemUIDialog.DEFAULT_THEME)
+                .setTitle(com.android.systemui.res.R.string.global_action_restart_options)
+                .setItems(new CharSequence[] {
+                        mContext.getString(
+                                com.android.systemui.res.R.string.global_action_restart_system),
+                        mContext.getString(
+                                com.android.systemui.res.R.string.global_action_restart_recovery),
+                        mContext.getString(
+                                com.android.systemui.res.R.string.global_action_restart_bootloader)
+                }, (d, which) -> {
+                    switch (which) {
+                        case 0:
+                            mWindowManagerFuncs.reboot(PowerManager.SHUTDOWN_USER_REQUESTED);
+                            break;
+                        case 1:
+                            mWindowManagerFuncs.reboot(PowerManager.REBOOT_RECOVERY);
+                            break;
+                        case 2:
+                            mWindowManagerFuncs.reboot(REBOOT_BOOTLOADER);
+                            break;
+                        default:
+                            break;
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        SystemUIDialog.applyFlags(dialog);
+        SystemUIDialog.registerDismissListener(dialog);
         dialog.show();
     }
 
