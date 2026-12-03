@@ -35,7 +35,6 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.Nullable;
 import android.app.ActivityManager;
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.IActivityManager;
 import android.app.WallpaperManager;
@@ -292,6 +291,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     final ArrayList<Action> mOverflowItems = new ArrayList<>();
     @VisibleForTesting
     final ArrayList<Action> mPowerItems = new ArrayList<>();
+    @VisibleForTesting
+    final ArrayList<Action> mRestartItems = new ArrayList<>();
 
     @NonNull
     private Handler mMainHandler;
@@ -306,6 +307,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     private MyAdapter mAdapter;
     private MyOverflowAdapter mOverflowAdapter;
     private MyPowerOptionsAdapter mPowerAdapter;
+    private MyRestartOptionsAdapter mRestartAdapter;
 
     private boolean mKeyguardShowing = false;
     private boolean mDeviceProvisioned = false;
@@ -685,6 +687,11 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         mItems.clear();
         mOverflowItems.clear();
         mPowerItems.clear();
+        mRestartItems.clear();
+
+        addIfShouldShowAction(mRestartItems, new RestartSystemAction());
+        addIfShouldShowAction(mRestartItems, new RestartRecoveryAction());
+        addIfShouldShowAction(mRestartItems, new RestartBootloaderAction());
 
         List<GlobalActionType> actionTypes = mInteractor.getPossibleGlobalActions();
 
@@ -810,6 +817,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         mAdapter = new MyAdapter();
         mOverflowAdapter = new MyOverflowAdapter();
         mPowerAdapter = new MyPowerOptionsAdapter();
+        mRestartAdapter = new MyRestartOptionsAdapter();
     }
 
 
@@ -1090,35 +1098,11 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         return !(mKeyguardShowing && mKeyguardStateController.isMethodSecure());
     }
 
-    private void showAdvancedRebootDialog() {
-        AlertDialog dialog = new AlertDialog.Builder(mContext, SystemUIDialog.DEFAULT_THEME)
-                .setTitle(com.android.systemui.res.R.string.global_action_restart_options)
-                .setItems(new CharSequence[] {
-                        mContext.getString(
-                                com.android.systemui.res.R.string.global_action_restart_system),
-                        mContext.getString(
-                                com.android.systemui.res.R.string.global_action_restart_recovery),
-                        mContext.getString(
-                                com.android.systemui.res.R.string.global_action_restart_bootloader)
-                }, (d, which) -> {
-                    switch (which) {
-                        case 0:
-                            mWindowManagerFuncs.reboot(PowerManager.SHUTDOWN_USER_REQUESTED);
-                            break;
-                        case 1:
-                            mWindowManagerFuncs.reboot(PowerManager.REBOOT_RECOVERY);
-                            break;
-                        case 2:
-                            mWindowManagerFuncs.reboot(REBOOT_BOOTLOADER);
-                            break;
-                        default:
-                            break;
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .create();
-        SystemUIDialog.applyFlags(dialog);
-        SystemUIDialog.registerDismissListener(dialog);
+    private void showRestartOptionsDialog() {
+        if (mRestartAdapter == null || mRestartAdapter.getCount() == 0) {
+            return;
+        }
+        Dialog dialog = GlobalActionsPowerDialog.create(mContext, mRestartAdapter);
         dialog.show();
     }
 
@@ -1164,10 +1148,76 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             }
             mUiEventLogger.log(GlobalActionsEvent.GA_REBOOT_PRESS);
             if (isAdvancedRebootEnabled()) {
-                showAdvancedRebootDialog();
+                showRestartOptionsDialog();
             } else {
                 mWindowManagerFuncs.reboot(false);
             }
+        }
+    }
+
+    private final class RestartSystemAction extends SinglePressAction {
+        RestartSystemAction() {
+            super(com.android.systemui.res.R.drawable.ic_global_actions_restart,
+                    com.android.systemui.res.R.string.global_action_restart_system);
+        }
+
+        @Override
+        public boolean showDuringKeyguard() {
+            return true;
+        }
+
+        @Override
+        public boolean showBeforeProvisioning() {
+            return true;
+        }
+
+        @Override
+        public void onPress() {
+            mWindowManagerFuncs.reboot(false);
+        }
+    }
+
+    private final class RestartRecoveryAction extends SinglePressAction {
+        RestartRecoveryAction() {
+            super(com.android.systemui.res.R.drawable.ic_global_actions_restart,
+                    com.android.systemui.res.R.string.global_action_restart_recovery);
+        }
+
+        @Override
+        public boolean showDuringKeyguard() {
+            return true;
+        }
+
+        @Override
+        public boolean showBeforeProvisioning() {
+            return true;
+        }
+
+        @Override
+        public void onPress() {
+            mWindowManagerFuncs.reboot(PowerManager.REBOOT_RECOVERY);
+        }
+    }
+
+    private final class RestartBootloaderAction extends SinglePressAction {
+        RestartBootloaderAction() {
+            super(com.android.systemui.res.R.drawable.ic_global_actions_restart,
+                    com.android.systemui.res.R.string.global_action_restart_bootloader);
+        }
+
+        @Override
+        public boolean showDuringKeyguard() {
+            return true;
+        }
+
+        @Override
+        public boolean showBeforeProvisioning() {
+            return true;
+        }
+
+        @Override
+        public void onPress() {
+            mWindowManagerFuncs.reboot(REBOOT_BOOTLOADER);
         }
     }
 
@@ -1888,6 +1938,18 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 }
                 item.onPress();
             }
+        }
+    }
+
+    public class MyRestartOptionsAdapter extends MyPowerOptionsAdapter {
+        @Override
+        public int getCount() {
+            return mRestartItems.size();
+        }
+
+        @Override
+        public Action getItem(int position) {
+            return mRestartItems.get(position);
         }
     }
 
