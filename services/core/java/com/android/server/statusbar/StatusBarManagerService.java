@@ -1696,6 +1696,27 @@ public class StatusBarManagerService extends IStatusBarService.Stub implements D
     }
 
     /**
+     * Allows the status bar to reboot the device with a specific reason.
+     */
+    @Override
+    public void rebootWithReason(String reason) {
+        enforceStatusBarService();
+        enforceValidCallingUser();
+
+        final String rebootReason = reason != null
+                ? reason
+                : PowerManager.SHUTDOWN_USER_REQUESTED;
+        ShutdownCheckPoints.recordCheckPoint(Binder.getCallingPid(), rebootReason);
+        final long identity = Binder.clearCallingIdentity();
+        try {
+            mNotificationDelegate.prepareForPossibleShutdown();
+            mHandler.post(() -> ShutdownThread.reboot(getUiContext(), rebootReason, false));
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
+    }
+
+    /**
      * Allows the status bar to restart android (vs a full reboot).
      */
     @Override

@@ -123,6 +123,10 @@ public class TunerServiceImpl extends TunerService {
             }
         }
 
+        // MikuUI: the TunerActivity is enabled in the manifest and must stay available
+        // for the Settings > System > Status bar entry, even after the AOSP upgrade path.
+        setTunerEnabled(true);
+
         mCurrentUser = mUserTracker.getUserId();
         mCurrentUserTracker = new UserTracker.Callback() {
             @Override
@@ -157,7 +161,8 @@ public class TunerServiceImpl extends TunerService {
             }
         }
         if (oldVersion < 2) {
-            setTunerEnabled(false);
+            // MikuUI: keep the status bar tuner available instead of hiding it.
+            setTunerEnabled(true);
         }
         // 3 Removed because of a revert.
         if (oldVersion < 4) {

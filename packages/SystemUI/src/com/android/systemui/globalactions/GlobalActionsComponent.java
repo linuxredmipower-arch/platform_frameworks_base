@@ -125,4 +125,12 @@ public class GlobalActionsComponent implements CoreStartable, Callbacks, GlobalA
         } catch (RemoteException e) {
         }
     }
+
+    @Override
+    public void reboot(String reason) {
+        try {
+            mBarService.rebootWithReason(reason);
+        } catch (RemoteException e) {
+        }
+    }
 }

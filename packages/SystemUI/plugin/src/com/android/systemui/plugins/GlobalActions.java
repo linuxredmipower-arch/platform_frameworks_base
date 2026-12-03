@@ -42,5 +42,13 @@ public interface GlobalActions extends Plugin {
 
         void shutdown();
         void reboot(boolean safeMode);
+
+        /**
+         * Reboot with a specific reason, e.g. recovery or bootloader.
+         * Plugins that do not implement this fall back to a normal reboot.
+         */
+        default void reboot(String reason) {
+            reboot(false);
+        }
     }
 }

@@ -21,6 +21,8 @@
     <string name="screenshot_delete_description">スクリーンショットを削除</string>
     <!-- Advanced Reboot -->
     <string name="global_action_restart_advanced">高度な再起動</string>
+    <string name="global_action_restart_options">再起動オプション</string>
+    <string name="global_action_restart_system">システム</string>
     <string name="global_action_restart_recovery">リカバリーで再起動</string>
     <string name="global_action_restart_bootloader">ブートローダーで再起動</string>
     <string name="global_action_restart_ui">システム UI を再起動</string>

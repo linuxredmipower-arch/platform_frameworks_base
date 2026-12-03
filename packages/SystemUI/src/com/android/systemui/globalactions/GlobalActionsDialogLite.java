@@ -190,6 +190,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     @VisibleForTesting
     static final String GLOBAL_ACTION_KEY_FEEDBACK = "feedback";
 
+    private static final String SETTING_ADVANCED_REBOOT = "advanced_reboot";
+    private static final String REBOOT_BOOTLOADER = "bootloader";
+
     private static final boolean DEBUG = false;
 
     private static final String TAG = "GlobalActionsDialogLite";
@@ -1077,6 +1080,45 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         }
     }
 
+    private boolean isAdvancedRebootEnabled() {
+        if (Settings.System.getIntForUser(mContext.getContentResolver(),
+                SETTING_ADVANCED_REBOOT, 0, mUserTracker.getUserId()) != 1) {
+            return false;
+        }
+        // Do not expose recovery/bootloader from a secure lock screen.
+        return !(mKeyguardShowing && mKeyguardStateController.isMethodSecure());
+    }
+
+    private void showAdvancedRebootDialog() {
+        SystemUIDialog dialog = new SystemUIDialog(mContext);
+        dialog.setTitle(com.android.systemui.res.R.string.global_action_restart_options);
+        dialog.setItems(new CharSequence[] {
+                mContext.getString(com.android.systemui.res.R.string.global_action_restart_system),
+                mContext.getString(
+                        com.android.systemui.res.R.string.global_action_restart_recovery),
+                mContext.getString(
+                        com.android.systemui.res.R.string.global_action_restart_bootloader)
+        }, (d, which) -> {
+            switch (which) {
+                case 0:
+                    mWindowManagerFuncs.reboot(PowerManager.SHUTDOWN_USER_REQUESTED);
+                    break;
+                case 1:
+                    mWindowManagerFuncs.reboot(PowerManager.REBOOT_RECOVERY);
+                    break;
+                case 2:
+                    mWindowManagerFuncs.reboot(REBOOT_BOOTLOADER);
+                    break;
+                default:
+                    break;
+            }
+        });
+        dialog.setButton(DialogInterface.BUTTON_NEGATIVE,
+                mContext.getString(android.R.string.cancel),
+                (DialogInterface.OnClickListener) null);
+        dialog.show();
+    }
+
     @VisibleForTesting
     final class RestartAction extends SinglePressAction implements LongPressAction {
         RestartAction() {
@@ -1118,7 +1160,11 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 return;
             }
             mUiEventLogger.log(GlobalActionsEvent.GA_REBOOT_PRESS);
-            mWindowManagerFuncs.reboot(false);
+            if (isAdvancedRebootEnabled()) {
+                showAdvancedRebootDialog();
+            } else {
+                mWindowManagerFuncs.reboot(false);
+            }
         }
     }
 

@@ -128,6 +128,9 @@ interface IStatusBarService
     void shutdown();
     void reboot(boolean safeMode);
 
+    /** Reboot with a specific reason, e.g. recovery or bootloader. */
+    void rebootWithReason(String reason);
+
     /** just restarts android without rebooting device. Used for some feature flags. */
     void restart();
 
