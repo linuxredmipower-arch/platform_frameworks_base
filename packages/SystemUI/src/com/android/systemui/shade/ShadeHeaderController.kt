@@ -261,8 +261,6 @@ constructor(
             }
         }
 
-    private var singleCarrier = false
-
     private val demoModeReceiver =
         object : DemoMode {
             override fun demoCommands() = listOf(DemoMode.COMMAND_CLOCK)
@@ -625,24 +623,14 @@ constructor(
     private fun updateListeners() {
         mShadeCarrierGroupController.setListening(visible)
         if (visible) {
-            singleCarrier = mShadeCarrierGroupController.isSingleCarrier
             updateIgnoredSlots()
-            mShadeCarrierGroupController.setOnSingleCarrierChangedListener {
-                singleCarrier = it
-                updateIgnoredSlots()
-            }
-        } else {
-            mShadeCarrierGroupController.setOnSingleCarrierChangedListener(null)
         }
     }
 
     private fun updateIgnoredSlots() {
-        // switching from QQS to QS state halfway through the transition
-        if (singleCarrier || (!largeScreenActive && qsExpandedFraction < 0.5)) {
-            iconContainer.removeIgnoredSlots(carrierIconSlots)
-        } else {
-            iconContainer.addIgnoredSlots(carrierIconSlots)
-        }
+        // Keep the mobile icon in the QS header status icon container. The carrier group
+        // also shows it, but the duplicate avoids a relayout mid-animation.
+        iconContainer.removeIgnoredSlots(carrierIconSlots)
     }
 
     private fun updateResources() {
