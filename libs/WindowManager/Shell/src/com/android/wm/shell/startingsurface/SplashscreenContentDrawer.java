@@ -590,6 +590,7 @@ public class SplashscreenContentDrawer {
     private class SplashViewBuilder {
         private final Context mContext;
         private final ActivityInfo mActivityInfo;
+        private final String mMaskPath;
 
         private Drawable mOverlayDrawable;
         private int mSuggestType;
@@ -603,6 +604,7 @@ public class SplashscreenContentDrawer {
         SplashViewBuilder(@NonNull Context context, @NonNull ActivityInfo aInfo) {
             mContext = context;
             mActivityInfo = aInfo;
+            mMaskPath = IconMaskProvider.getMaskPath(context);
         }
 
         SplashViewBuilder setWindowBGColor(@ColorInt int background) {
@@ -695,7 +697,7 @@ public class SplashscreenContentDrawer {
             } else {
                 mFinalIconDrawables = SplashscreenIconDrawableFactory.makeIconDrawable(
                         mTmpAttrs.mIconBgColor, mThemeColor, iconDrawable, mDefaultIconSize,
-                        mFinalIconSize, loadInDetail, mSplashscreenWorkerHandler);
+                        mFinalIconSize, loadInDetail, mSplashscreenWorkerHandler, mMaskPath);
             }
         }
 

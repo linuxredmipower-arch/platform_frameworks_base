@@ -39,6 +39,7 @@ import android.graphics.drawable.AnimationDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Trace;
+import android.text.TextUtils;
 import android.util.Log;
 import android.util.PathParser;
 import android.window.SplashScreenView;
@@ -63,29 +64,38 @@ public class SplashscreenIconDrawableFactory {
      */
     static Drawable[] makeIconDrawable(@ColorInt int backgroundColor, @ColorInt int themeColor,
             @NonNull Drawable foregroundDrawable, int srcIconSize, int iconSize,
-            boolean loadInDetail, Handler preDrawHandler) {
+            boolean loadInDetail, Handler preDrawHandler, @Nullable String maskPath) {
         Drawable foreground;
         Drawable background = null;
         boolean drawBackground =
                 backgroundColor != Color.TRANSPARENT && backgroundColor != themeColor;
 
         if (foregroundDrawable instanceof Animatable) {
-            foreground = new AnimatableIconAnimateListener(foregroundDrawable);
+            foreground = new AnimatableIconAnimateListener(foregroundDrawable, maskPath);
         } else if (foregroundDrawable instanceof AdaptiveIconDrawable) {
             // If the icon is Adaptive, we already use the icon background.
             drawBackground = false;
-            foreground = new ImmobileIconDrawable(foregroundDrawable,
-                    srcIconSize, iconSize, loadInDetail, preDrawHandler);
+            if (!TextUtils.isEmpty(maskPath)) {
+                // AdaptiveIconDrawable uses the framework mask.  For splash we need the
+                // Launcher-selected shape, so draw its two layers through our own mask.
+                foreground = new ImmobileIconDrawable(
+                        new MaskedAdaptiveIconDrawable(
+                                (AdaptiveIconDrawable) foregroundDrawable, maskPath),
+                        srcIconSize, iconSize, loadInDetail, preDrawHandler);
+            } else {
+                foreground = new ImmobileIconDrawable(foregroundDrawable,
+                        srcIconSize, iconSize, loadInDetail, preDrawHandler);
+            }
         } else {
             // Adaptive icon don't handle transparency so we draw the background of the adaptive
             // icon with the same color as the window background color instead of using two layers
             foreground = new ImmobileIconDrawable(
-                    new AdaptiveForegroundDrawable(foregroundDrawable),
+                    new AdaptiveForegroundDrawable(foregroundDrawable, maskPath),
                     srcIconSize, iconSize, loadInDetail, preDrawHandler);
         }
 
         if (drawBackground) {
-            background = new MaskBackgroundDrawable(backgroundColor);
+            background = new MaskBackgroundDrawable(backgroundColor, maskPath);
         }
 
         return new Drawable[]{foreground, background};
@@ -95,6 +105,17 @@ public class SplashscreenIconDrawableFactory {
             int iconSize, boolean loadInDetail, Handler preDrawHandler) {
         return new Drawable[]{new ImmobileIconDrawable(iconDrawable, srcIconSize, iconSize,
                 loadInDetail, preDrawHandler)};
+    }
+
+    private static Path parseMask(@Nullable String maskPath) {
+        final String fallback = Resources.getSystem().getString(R.string.config_icon_mask);
+        final String path = TextUtils.isEmpty(maskPath) ? fallback : maskPath;
+        try {
+            return PathParser.createPathFromPathData(path);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Invalid icon mask path, falling back to framework mask", e);
+            return PathParser.createPathFromPathData(fallback);
+        }
     }
 
     /**
@@ -175,9 +196,10 @@ public class SplashscreenIconDrawableFactory {
         private static final float EXTRA_INSET_PERCENTAGE = 1 / 4f;
         static final float DEFAULT_VIEW_PORT_SCALE = 1f / (1 + 2 * EXTRA_INSET_PERCENTAGE);
         /**
-         * Clip path defined in R.string.config_icon_mask.
+         * Per-drawable mask.  Uses the Launcher-selected path when available, otherwise the
+         * framework config_icon_mask.
          */
-        private static Path sMask;
+        private final Path mMaskBase;
         private final Path mMaskScaleOnly;
         private final Matrix mMaskMatrix;
 
@@ -185,10 +207,12 @@ public class SplashscreenIconDrawableFactory {
         private final Paint mBackgroundPaint;
 
         public MaskBackgroundDrawable(@ColorInt int backgroundColor) {
-            final Resources r = Resources.getSystem();
-            sMask = PathParser.createPathFromPathData(r.getString(R.string.config_icon_mask));
-            Path mask = new Path(sMask);
-            mMaskScaleOnly = new Path(mask);
+            this(backgroundColor, null);
+        }
+
+        public MaskBackgroundDrawable(@ColorInt int backgroundColor, @Nullable String maskPath) {
+            mMaskBase = parseMask(maskPath);
+            mMaskScaleOnly = new Path(mMaskBase);
             mMaskMatrix = new Matrix();
             if (backgroundColor != Color.TRANSPARENT) {
                 mBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG
@@ -211,7 +235,7 @@ public class SplashscreenIconDrawableFactory {
         protected void updateLayerBounds(Rect bounds) {
             // reset everything that depends on the view bounds
             mMaskMatrix.setScale(bounds.width() / MASK_SIZE, bounds.height() / MASK_SIZE);
-            sMask.transform(mMaskMatrix, mMaskScaleOnly);
+            mMaskBase.transform(mMaskMatrix, mMaskScaleOnly);
         }
 
         @Override
@@ -245,8 +269,9 @@ public class SplashscreenIconDrawableFactory {
         protected final Drawable mForegroundDrawable;
         private final Rect mTmpOutRect = new Rect();
 
-        AdaptiveForegroundDrawable(@NonNull Drawable foregroundDrawable) {
-            super(Color.TRANSPARENT);
+        AdaptiveForegroundDrawable(@NonNull Drawable foregroundDrawable,
+                @Nullable String maskPath) {
+            super(Color.TRANSPARENT, maskPath);
             mForegroundDrawable = foregroundDrawable;
         }
 
@@ -279,6 +304,105 @@ public class SplashscreenIconDrawableFactory {
     }
 
     /**
+     * Draws the two layers of an AdaptiveIconDrawable through a Launcher-selected mask.
+     *
+     * <p>AdaptiveIconDrawable itself is clipped by framework config_icon_mask.  For splash we
+     * cannot simply clip the already-masked drawable again, because corners removed by the
+     * framework mask cannot be restored.  Drawing the foreground and background layers directly
+     * keeps the splash mask independent of the framework overlay while remaining local to WM
+     * Shell.
+     */
+    private static class MaskedAdaptiveIconDrawable extends Drawable {
+        private final AdaptiveIconDrawable mIcon;
+        private final Path mMaskBase;
+        private final Path mMaskScaleOnly = new Path();
+        private final Matrix mMaskMatrix = new Matrix();
+        private final Rect mTmpOutRect = new Rect();
+
+        MaskedAdaptiveIconDrawable(@NonNull AdaptiveIconDrawable icon, @NonNull String maskPath) {
+            mIcon = icon;
+            mMaskBase = parseMask(maskPath);
+        }
+
+        @Override
+        protected void onBoundsChange(Rect bounds) {
+            if (bounds.isEmpty()) {
+                return;
+            }
+            final float scaleX = bounds.width() / AdaptiveIconDrawable.MASK_SIZE;
+            final float scaleY = bounds.height() / AdaptiveIconDrawable.MASK_SIZE;
+            mMaskMatrix.setScale(scaleX, scaleY);
+            mMaskBase.transform(mMaskMatrix, mMaskScaleOnly);
+
+            final int cX = bounds.width() / 2;
+            final int cY = bounds.height() / 2;
+            final int insetWidth =
+                    (int) (bounds.width() / (MaskBackgroundDrawable.DEFAULT_VIEW_PORT_SCALE * 2));
+            final int insetHeight =
+                    (int) (bounds.height() / (MaskBackgroundDrawable.DEFAULT_VIEW_PORT_SCALE * 2));
+            mTmpOutRect.set(cX - insetWidth, cY - insetHeight,
+                    cX + insetWidth, cY + insetHeight);
+
+            final Drawable background = mIcon.getBackground();
+            if (background != null) {
+                background.setBounds(mTmpOutRect);
+            }
+            final Drawable foreground = mIcon.getForeground();
+            if (foreground != null) {
+                foreground.setBounds(mTmpOutRect);
+            }
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            final Drawable background = mIcon.getBackground();
+            final Drawable foreground = mIcon.getForeground();
+            if (background == null && foreground == null) {
+                mIcon.draw(canvas);
+                return;
+            }
+            final int save = canvas.save();
+            canvas.clipPath(mMaskScaleOnly);
+            if (background != null) {
+                background.draw(canvas);
+            }
+            if (foreground != null) {
+                foreground.draw(canvas);
+            }
+            canvas.restoreToCount(save);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            final Drawable background = mIcon.getBackground();
+            if (background != null) {
+                background.setAlpha(alpha);
+            }
+            final Drawable foreground = mIcon.getForeground();
+            if (foreground != null) {
+                foreground.setAlpha(alpha);
+            }
+        }
+
+        @Override
+        public void setColorFilter(@Nullable ColorFilter colorFilter) {
+            final Drawable background = mIcon.getBackground();
+            if (background != null) {
+                background.setColorFilter(colorFilter);
+            }
+            final Drawable foreground = mIcon.getForeground();
+            if (foreground != null) {
+                foreground.setColorFilter(colorFilter);
+            }
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    /**
      * A lightweight AdaptiveIconDrawable which support foreground to be Animatable, and keep this
      * drawable masked by config_icon_mask.
      */
@@ -290,8 +414,9 @@ public class SplashscreenIconDrawableFactory {
         private boolean mRunning;
         private LongConsumer mStartListener;
 
-        AnimatableIconAnimateListener(@NonNull Drawable foregroundDrawable) {
-            super(foregroundDrawable);
+        AnimatableIconAnimateListener(@NonNull Drawable foregroundDrawable,
+                @Nullable String maskPath) {
+            super(foregroundDrawable, maskPath);
             Callback callback = new Callback() {
                 @Override
                 public void invalidateDrawable(@NonNull Drawable who) {
