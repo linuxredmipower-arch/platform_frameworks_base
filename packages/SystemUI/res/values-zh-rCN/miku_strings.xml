@@ -23,10 +23,8 @@
 
     <!-- Advanced Reboot -->
     <string name="global_action_restart_advanced">更多</string>
-    <string name="global_action_restart_options">重启选项</string>
     <string name="global_action_restart_system">系统</string>
     <string name="global_action_restart_recovery">前往恢复模式</string>
     <string name="global_action_restart_bootloader">前往 Bootloader</string>
-    <string name="global_action_restart_ui">重启界面</string>
 
 </resources>

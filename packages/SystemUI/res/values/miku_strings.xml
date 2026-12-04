@@ -18,10 +18,14 @@
 
     <!-- Advanced Reboot -->
     <string name="global_action_restart_advanced">More</string>
-    <string name="global_action_restart_options">Restart options</string>
     <string name="global_action_restart_system">System</string>
     <string name="global_action_restart_recovery">Recovery</string>
     <string name="global_action_restart_bootloader">Bootloader</string>
-    <string name="global_action_restart_ui">Restart UI</string>
+
+    <string-array name="config_restartActionsList" translatable="false">
+        <item>restart</item>
+        <item>restart_recovery</item>
+        <item>restart_bootloader</item>
+    </string-array>
 
 </resources>
